@@ -1,0 +1,234 @@
+
+-- JELLY TRADE SYSTEM
+-- ServerScriptService > TradeServer
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local folder = Instance.new("Folder")
+folder.Name = "TradeRemotes"
+folder.Parent = ReplicatedStorage
+
+local remote = Instance.new("RemoteEvent")
+remote.Name = "TradeEvent"
+remote.Parent = folder
+
+-- Inventario de demostración
+-- Sustituir por el inventario real del juego.
+local inventories = {}
+
+local demoItems = {
+    "Green Jelly",
+    "Matcha Boba",
+    "Bloodmoon",
+    "Infernal",
+    "Veno min",
+    "Heartbreaker",
+    "Dusk Rose Effect",
+    "Blackheart",
+    "Spider",
+    "Nice Hat",
+    "Hexa Kill",
+    "Shadow Axe",
+    "Cupid Karambit",
+    "Default Gun"
+}
+
+local trades = {}
+local invitations = {}
+
+local function contains(list, item)
+    return table.find(list, item) ~= nil
+end
+
+local function removeItem(list, item)
+    local index = table.find(list, item)
+    if index then
+        table.remove(list, index)
+        return true
+    end
+    return false
+end
+
+local function resetConfirmation(t)
+    t.locked[t.a.UserId] = false
+    t.locked[t.b.UserId] = false
+    t.accepted[t.a.UserId] = false
+    t.accepted[t.b.UserId] = false
+end
+
+local function sendState(t)
+    for _, player in ipairs({t.a, t.b}) do
+        local other = player == t.a and t.b or t.a
+
+        remote:FireClient(player, "Update", {
+            inventory = inventories[player.UserId],
+            myOffer = t.offers[player.UserId],
+            theirOffer = t.offers[other.UserId],
+            partner = other.Name,
+            partnerId = other.UserId,
+            myLocked = t.locked[player.UserId],
+            theirLocked = t.locked[other.UserId],
+            myAccepted = t.accepted[player.UserId],
+            theirAccepted = t.accepted[other.UserId]
+        })
+    end
+end
+
+local function endTrade(t, message)
+    trades[t.a.UserId] = nil
+    trades[t.b.UserId] = nil
+
+    remote:FireClient(t.a, "Ended", message)
+    remote:FireClient(t.b, "Ended", message)
+end
+
+local function finishTrade(t)
+    local aItems = t.offers[t.a.UserId]
+    local bItems = t.offers[t.b.UserId]
+
+    -- Comprobar que todos los objetos siguen existiendo.
+    for _, item in ipairs(aItems) do
+        if not contains(inventories[t.a.UserId], item) then
+            endTrade(t, "Intercambio cancelado: objeto no disponible.")
+            return
+        end
+    end
+
+    for _, item in ipairs(bItems) do
+        if not contains(inventories[t.b.UserId], item) then
+            endTrade(t, "Intercambio cancelado: objeto no disponible.")
+            return
+        end
+    end
+
+    -- Transferencia de objetos.
+    for _, item in ipairs(aItems) do
+        removeItem(inventories[t.a.UserId], item)
+        table.insert(inventories[t.b.UserId], item)
+    end
+
+    for _, item in ipairs(bItems) do
+        removeItem(inventories[t.b.UserId], item)
+        table.insert(inventories[t.a.UserId], item)
+    end
+
+    endTrade(t, "¡Intercambio completado!")
+end
+
+Players.PlayerAdded:Connect(function(player)
+    inventories[player.UserId] = table.clone(demoItems)
+    remote:FireClient(player, "Inventory", inventories[player.UserId])
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    local t = trades[player.UserId]
+    if t then
+        local other = t.a == player and t.b or t.a
+        endTrade(t, "El otro jugador salió.")
+    end
+
+    inventories[player.UserId] = nil
+    invitations[player.UserId] = nil
+end)
+
+remote.OnServerEvent:Connect(function(player, action, value)
+
+    if action == "Request" then
+        if trades[player.UserId] then return end
+        if typeof(value) ~= "string" then return end
+
+        local target
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player and
+                string.lower(p.Name) == string.lower(value) then
+                target = p
+                break
+            end
+        end
+
+        if not target or trades[target.UserId] then return end
+
+        invitations[target.UserId] = player
+        remote:FireClient(target, "Invite", player.Name)
+
+    elseif action == "Respond" then
+        local inviter = invitations[player.UserId]
+        invitations[player.UserId] = nil
+
+        if not inviter or not inviter.Parent then return end
+        if value ~= true then
+            remote:FireClient(inviter, "Ended", "Invitación rechazada.")
+            return
+        end
+
+        if trades[player.UserId] or trades[inviter.UserId] then return end
+
+        local t = {
+            a = inviter,
+            b = player,
+            offers = {
+                [inviter.UserId] = {},
+                [player.UserId] = {}
+            },
+            locked = {
+                [inviter.UserId] = false,
+                [player.UserId] = false
+            },
+            accepted = {
+                [inviter.UserId] = false,
+                [player.UserId] = false
+            }
+        }
+
+        trades[inviter.UserId] = t
+        trades[player.UserId] = t
+        sendState(t)
+
+    elseif action == "ToggleItem" then
+        local t = trades[player.UserId]
+        if not t or typeof(value) ~= "string" then return end
+        if t.locked[player.UserId] then return end
+        if t.accepted[player.UserId] then return end
+
+        local offer = t.offers[player.UserId]
+
+        if contains(offer, value) then
+            removeItem(offer, value)
+        else
+            if not contains(inventories[player.UserId], value) then return end
+            table.insert(offer, value)
+        end
+
+        resetConfirmation(t)
+        sendState(t)
+
+    elseif action == "Freeze" then
+        local t = trades[player.UserId]
+        if not t then return end
+
+        t.locked[player.UserId] = not t.locked[player.UserId]
+        t.accepted[player.UserId] = false
+        t.accepted[t.a == player and t.b.UserId or t.a.UserId] = false
+
+        sendState(t)
+
+    elseif action == "Accept" then
+        local t = trades[player.UserId]
+        if not t then return end
+        if not t.locked[player.UserId] then return end
+
+        t.accepted[player.UserId] = true
+        sendState(t)
+
+        if t.accepted[t.a.UserId] and t.accepted[t.b.UserId] then
+            finishTrade(t)
+        end
+
+    elseif action == "Cancel" then
+        local t = trades[player.UserId]
+        if t then
+            endTrade(t, "Intercambio cancelado.")
+        end
+    end
+end)
