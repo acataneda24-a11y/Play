@@ -1,0 +1,296 @@
+
+-- JELLY TRADE CLIENT
+-- StarterPlayer > StarterPlayerScripts > TradeClient
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local remote = ReplicatedStorage:WaitForChild("TradeRemotes"):WaitForChild("TradeEvent")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "JellyTrade"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0.85, 0, 0.65, 0)
+frame.Position = UDim2.new(0.075, 0, 0.17, 0)
+frame.BackgroundColor3 = Color3.fromRGB(25, 27, 36)
+frame.Visible = false
+frame.Parent = gui
+
+local function button(parent, name, text, pos, size, color)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Text = text
+    b.Position = pos
+    b.Size = size
+    b.BackgroundColor3 = color
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.TextScaled = true
+    b.Parent = parent
+    return b
+end
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0.12, 0)
+title.BackgroundTransparency = 1
+title.Text = "JELLY TRADE"
+title.TextColor3 = Color3.fromRGB(0, 200, 255)
+title.TextScaled = true
+title.Parent = frame
+
+local partner = Instance.new("TextLabel")
+partner.Position = UDim2.new(0, 0, 0.12, 0)
+partner.Size = UDim2.new(1, 0, 0.08, 0)
+partner.BackgroundTransparency = 1
+partner.TextColor3 = Color3.new(1, 1, 1)
+partner.TextScaled = true
+partner.Parent = frame
+
+local inventory = Instance.new("ScrollingFrame")
+inventory.Position = UDim2.new(0.03, 0, 0.22, 0)
+inventory.Size = UDim2.new(0.45, 0, 0.55, 0)
+inventory.BackgroundColor3 = Color3.fromRGB(40, 42, 53)
+inventory.ScrollBarThickness = 6
+inventory.Parent = frame
+
+local offer = Instance.new("ScrollingFrame")
+offer.Position = UDim2.new(0.52, 0, 0.22, 0)
+offer.Size = UDim2.new(0.45, 0, 0.55, 0)
+offer.BackgroundColor3 = Color3.fromRGB(40, 42, 53)
+offer.ScrollBarThickness = 6
+offer.Parent = frame
+
+local function clearList(list)
+    for _, child in ipairs(list:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+end
+
+local function drawList(list, items, isInventory)
+    clearList(list)
+
+    for i, item in ipairs(items or {}) do
+        local b = button(
+            list,
+            "Item_" .. i,
+            item,
+            UDim2.new(0.03, 0, 0, (i - 1) * 42),
+            UDim2.new(0.94, 0, 0, 36),
+            Color3.fromRGB(75, 65, 105)
+        )
+
+        if isInventory then
+            b.MouseButton1Click:Connect(function()
+                remote:FireServer("ToggleItem", item)
+            end)
+        end
+    end
+
+    list.CanvasSize = UDim2.new(0, 0, 0, #items * 42)
+end
+
+local freeze = button(
+    frame, "Freeze", "FREEZE",
+    UDim2.new(0.03, 0, 0.81, 0),
+    UDim2.new(0.28, 0, 0.12, 0),
+    Color3.fromRGB(30, 125, 220)
+)
+
+local accept = button(
+    frame, "Accept", "ACCEPT",
+    UDim2.new(0.36, 0, 0.81, 0),
+    UDim2.new(0.28, 0, 0.12, 0),
+    Color3.fromRGB(30, 175, 75)
+)
+
+local decline = button(
+    frame, "Decline", "DECLINE",
+    UDim2.new(0.69, 0, 0.81, 0),
+    UDim2.new(0.28, 0, 0.12, 0),
+    Color3.fromRGB(190, 45, 55)
+)
+
+local inviteBox = Instance.new("TextBox")
+inviteBox.Size = UDim2.new(0.48, 0, 0.06, 0)
+inviteBox.Position = UDim2.new(0.03, 0, 0.03, 0)
+inviteBox.PlaceholderText = "Nombre del amigo..."
+inviteBox.Text = ""
+inviteBox.TextScaled = true
+inviteBox.BackgroundColor3 = Color3.fromRGB(40, 42, 53)
+inviteBox.TextColor3 = Color3.new(1, 1, 1)
+inviteBox.Parent = gui
+
+local send = button(
+    gui, "SendTrade", "TRADE",
+    UDim2.new(0.53, 0, 0.03, 0),
+    UDim2.new(0.18, 0, 0.06, 0),
+    Color3.fromRGB(0, 135, 220)
+)
+
+send.MouseButton1Click:Connect(function()
+    if inviteBox.Text ~= "" then
+        remote:FireServer("Request", inviteBox.Text)
+    end
+end)
+
+freeze.MouseButton1Click:Connect(function()
+    remote:FireServer("Freeze")
+end)
+
+accept.MouseButton1Click:Connect(function()
+    remote:FireServer("Accept")
+end)
+
+decline.MouseButton1Click:Connect(function()
+    remote:FireServer("Cancel")
+end)
+
+-- Invitaciones recibidas
+local invitePanel = Instance.new("Frame")
+invitePanel.Size = UDim2.new(0.65, 0, 0.2, 0)
+invitePanel.Position = UDim2.new(0.175, 0, 0.4, 0)
+invitePanel.BackgroundColor3 = Color3.fromRGB(30, 32, 43)
+invitePanel.Visible = false
+invitePanel.Parent = gui
+
+local inviteText = Instance.new("TextLabel")
+inviteText.Size = UDim2.new(1, 0, 0.4, 0)
+inviteText.BackgroundTransparency = 1
+inviteText.TextColor3 = Color3.new(1, 1, 1)
+inviteText.TextScaled = true
+inviteText.Parent = invitePanel
+
+local yes = button(
+    invitePanel, "Yes", "ACCEPT",
+    UDim2.new(0.05, 0, 0.5, 0),
+    UDim2.new(0.4, 0, 0.4, 0),
+    Color3.fromRGB(30, 170, 70)
+)
+
+local no = button(
+    invitePanel, "No", "DECLINE",
+    UDim2.new(0.55, 0, 0.5, 0),
+    UDim2.new(0.4, 0, 0.4, 0),
+    Color3.fromRGB(180, 45, 55)
+)
+
+yes.MouseButton1Click:Connect(function()
+    remote:FireServer("Respond", true)
+    invitePanel.Visible = false
+end)
+
+no.MouseButton1Click:Connect(function()
+    remote:FireServer("Respond", false)
+    invitePanel.Visible = false
+end)
+
+-- Efecto visual para ambos personajes durante el trade.
+local function showAura(character, color)
+    if not character then return end
+
+    local old = character:FindFirstChild("TradeAura")
+    if old then old:Destroy() end
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "TradeAura"
+    highlight.FillColor = color
+    highlight.OutlineColor = color
+    highlight.FillTransparency = 0.55
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = character
+end
+
+local function clearAura(character)
+    if character then
+        local old = character:FindFirstChild("TradeAura")
+        if old then old:Destroy() end
+    end
+end
+
+local colors = {
+    ["Green Jelly"] = Color3.fromRGB(30, 255, 60),
+    ["Matcha Boba"] = Color3.fromRGB(170, 255, 80),
+    ["Bloodmoon"] = Color3.fromRGB(255, 35, 35),
+    ["Infernal"] = Color3.fromRGB(255, 125, 20),
+    ["Veno min"] = Color3.fromRGB(155, 60, 255),
+    ["Heartbreaker"] = Color3.fromRGB(255, 100, 220),
+    ["Dusk Rose Effect"] = Color3.fromRGB(220, 65, 110),
+    ["Blackheart"] = Color3.fromRGB(120, 120, 140),
+    ["Spider"] = Color3.fromRGB(255, 50, 70),
+    ["Nice Hat"] = Color3.fromRGB(50, 255, 100),
+    ["Hexa Kill"] = Color3.fromRGB(80, 210, 255)
+}
+
+local currentPartnerId
+
+local function updateAuras(myOffer, theirOffer)
+    local myColor = Color3.fromRGB(0, 190, 255)
+    local theirColor = Color3.fromRGB(0, 190, 255)
+
+    for _, item in ipairs(myOffer or {}) do
+        if colors[item] then
+            myColor = colors[item]
+            break
+        end
+    end
+
+    for _, item in ipairs(theirOffer or {}) do
+        if colors[item] then
+            theirColor = colors[item]
+            break
+        end
+    end
+
+    showAura(player.Character, myColor)
+
+    local other = currentPartnerId and Players:GetPlayerByUserId(currentPartnerId)
+    if other then
+        showAura(other.Character, theirColor)
+    end
+end
+
+remote.OnClientEvent:Connect(function(kind, data)
+
+    if kind == "Inventory" then
+        drawList(inventory, data, true)
+
+    elseif kind == "Invite" then
+        inviteText.Text = data .. " quiere intercambiar contigo."
+        invitePanel.Visible = true
+
+    elseif kind == "Update" then
+        frame.Visible = true
+        partner.Text = "Intercambio con: " .. data.partner
+        currentPartnerId = data.partnerId
+
+        drawList(inventory, data.inventory, true)
+        drawList(offer, data.myOffer, false)
+
+        freeze.Text = data.myLocked and "UNFREEZE" or "FREEZE"
+        accept.Text = data.myAccepted and "WAITING..." or "ACCEPT"
+        accept.Active = data.myLocked and not data.myAccepted
+
+        if data.theirLocked then
+            partner.Text = partner.Text .. " | OFERTA CONGELADA"
+        end
+
+        updateAuras(data.myOffer, data.theirOffer)
+
+    elseif kind == "Ended" then
+        frame.Visible = false
+        invitePanel.Visible = false
+        clearAura(player.Character)
+
+        local other = currentPartnerId and Players:GetPlayerByUserId(currentPartnerId)
+        if other then clearAura(other.Character) end
+
+        currentPartnerId = nil
+        print(data)
+    end
+end)
